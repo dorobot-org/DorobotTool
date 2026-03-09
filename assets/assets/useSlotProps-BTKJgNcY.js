@@ -1,0 +1,1 @@
+import{aS as i,aT as P,$ as c,aU as u}from"./index-00wXkR4_.js";function g(e){var s;const{elementType:t,externalSlotProps:n,ownerState:r,skipResolvingSlotProps:p=!1,...a}=e,o=p?{}:i(n,r),{props:l,internalRef:f}=P({...a,externalSlotProps:o}),S=c(f,o==null?void 0:o.ref,(s=e.additionalProps)==null?void 0:s.ref);return u(t,{...l,ref:S},r)}export{g as u};

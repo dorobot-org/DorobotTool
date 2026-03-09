@@ -1,0 +1,20 @@
+# 局域网内 Zenoh Router 或对等节点的接入地址。
+# tcp/IP:PORT 的格式。如果为空或者未指定，会使用 Zenoh 的局域网多播自动发现服务。
+zenoh_router_url = "tcp/192.168.1.100:7447"
+
+# Zenoh 网络的身份验证配置
+username = "admin"
+password = "supersecretpassword"
+
+# 高频发布周期 (Hz)
+publish_hz = 10
+
+# 数据发布目标 Topic
+topic_name = "dora/v1/std/iot/dual_arms/joint_state"
+
+[servo]
+left_arm_device = "main_arm"
+right_arm_device = "follow_arm"
+baud_rate = 1000000
+ids_left = [1, 2, 3, 4, 5, 6]
+timeout_ms = 10
