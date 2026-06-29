@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DoRobot - Followers</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--border:#334155;--green:#22c55e;--blue:#3b82f6;--orange:#f97316;--red:#ef4444;--gray:#64748b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif;min-height:100vh}
+.header{background:var(--card);border-bottom:1px solid var(--border);padding:16px 24px;display:flex;justify-content:space-between;align-items:center}
+.header h1{font-size:18px;font-weight:600}
+.ws-status{font-size:12px;display:flex;align-items:center;gap:6px}
+.ws-status .dot{width:8px;height:8px;border-radius:50%}
+.ws-status .dot.connected{background:var(--green)}
+.ws-status .dot.disconnected{background:var(--red)}
+.container{padding:24px;max-width:1200px;margin:0 auto}
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.toolbar h2{font-size:16px}
+#followerCount{color:var(--muted);font-size:13px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:8px;overflow:hidden}
+thead{background:rgba(255,255,255,.03)}
+th{padding:12px 16px;text-align:left;font-weight:500;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)}
+td{padding:12px 16px;border-bottom:1px solid var(--border);font-size:13px}
+tr:last-child td{border-bottom:none}
+tr:hover{background:rgba(255,255,255,.02)}
+.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
+.status-dot.unbound{background:var(--gray)}
+.status-dot.bound-idle{background:var(--green)}
+.status-dot.bound-connected{background:var(--blue)}
+.status-dot.offline{background:var(--red)}
+.btn{padding:6px 14px;border:none;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;transition:opacity .15s}
+.btn:hover{opacity:.85}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary{background:var(--blue);color:#fff}
+.btn-danger{background:var(--red);color:#fff}
+.btn-warning{background:var(--orange);color:#fff}
+.btn-group{display:flex;gap:6px;flex-wrap:wrap}
+.detail-panel{background:var(--card);border-radius:8px;padding:20px;margin-top:16px;display:none}
+.detail-panel.active{display:block}
+.detail-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.detail-header h3{font-size:14px}
+.detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.detail-card{background:rgba(255,255,255,.03);border-radius:6px;padding:14px}
+.detail-card h4{font-size:12px;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+.joint-row{display:flex;justify-content:space-between;padding:4px 0;font-size:13px;border-bottom:1px solid rgba(255,255,255,.04)}
+.joint-row:last-child{border-bottom:none}
+.joint-value{font-weight:600;font-variant-numeric:tabular-nums}
+.empty{text-align:center;padding:60px 20px;color:var(--muted)}
+.empty-icon{font-size:48px;margin-bottom:12px}
+.error-banner{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);border-radius:6px;padding:10px 16px;margin-bottom:16px;font-size:13px;color:var(--red);display:none}
+.error-banner.active{display:block}
+a.back{color:var(--muted);text-decoration:none;font-size:13px}
+a.back:hover{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>DoRobot Followers</h1>
+    <a href="/" class="back">← Back to Dashboard</a>
+  </div>
+  <div class="ws-status">
+    <span class="dot disconnected" id="wsDot"></span>
+    <span id="wsLabel">Disconnected</span>
+  </div>
+</div>
+<div class="container">
+  <div class="error-banner" id="errorBanner"></div>
+  <div class="toolbar">
+    <h2>Follower Arms</h2>
+    <span id="followerCount">0 followers</span>
+  </div>
+  <div id="emptyState" class="empty">
+    <div class="empty-icon">🔍</div>
+    <p id="emptyText">Discovering followers on the network...</p>
+  </div>
+  <table id="followerTable" style="display:none">
+    <thead>
+      <tr><th>Name</th><th>Status</th><th>Bound To</th><th>Actions</th></tr>
+    </thead>
+    <tbody id="followerBody"></tbody>
+  </table>
+  <div class="detail-panel" id="detailPanel">
+    <div class="detail-header">
+      <h3 id="detailTitle">Follower Detail</h3>
+      <button class="btn btn-primary" onclick="closeDetail()">✕ Close</button>
+    </div>
+    <div class="detail-grid">
+      <div class="detail-card">
+        <h4>Joint Angles</h4>
+        <div id="detailJoints">No telemetry data yet</div>
+      </div>
+      <div class="detail-card">
+        <h4>Info</h4>
+        <div id="detailInfo">—</div>
+      </div>
+    </div>
+    <div class="btn-group" style="margin-top:16px">
+      <button class="btn btn-danger" id="detailDisconnect">Disconnect</button>
+      <button class="btn btn-warning" id="detailUnbind">Unbind</button>
+    </div>
+  </div>
+</div>
+<script>
+const WS_URL = `ws://${location.host}/ws/followers`;
+let ws, followers = [], selectedFollower = null, reconnectDelay = 1000;
+
+function setWsStatus(connected, label) {
+  const dot = document.getElementById('wsDot');
+  dot.className = 'dot ' + (connected ? 'connected' : 'disconnected');
+  document.getElementById('wsLabel').textContent = label || (connected ? 'Connected' : 'Disconnected');
+}
+
+function connectWs() {
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => { setWsStatus(true, 'Connected'); reconnectDelay = 1000; };
+  ws.onmessage = (e) => {
+    try {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'discovering') {
+        document.getElementById('emptyText').textContent = 'Discovering followers on the network...';
+      } else if (msg.type === 'followers' || Array.isArray(msg)) {
+        followers = msg.followers || msg;
+        render();
+      }
+    } catch (err) {
+      console.error('WS parse error:', err);
+    }
+  };
+  ws.onclose = () => {
+    setWsStatus(false, 'Reconnecting...');
+    setTimeout(connectWs, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+  };
+  ws.onerror = () => ws.close();
+}
+
+function statusClass(s) {
+  if (s === 'bound_connected') return 'bound-connected';
+  if (s === 'bound_idle') return 'bound-idle';
+  return s;
+}
+
+function statusLabel(s) {
+  const map = { unbound: 'Unbound', bound_idle: 'Bound (Idle)', bound_connected: 'Connected', offline: 'Offline' };
+  return map[s] || s;
+}
+
+function render() {
+  const table = document.getElementById('followerTable');
+  const empty = document.getElementById('emptyState');
+  const tbody = document.getElementById('followerBody');
+  const count = document.getElementById('followerCount');
+
+  count.textContent = `${followers.length} follower${followers.length !== 1 ? 's' : ''}`;
+
+  if (followers.length === 0) {
+    table.style.display = 'none';
+    empty.style.display = 'block';
+    return;
+  }
+
+  table.style.display = '';
+  empty.style.display = 'none';
+
+  tbody.innerHTML = followers.map(f => {
+    const s = f.status || 'offline';
+    const cls = statusClass(s);
+    const label = statusLabel(s);
+    const boundLabel = f.bound_master_id
+      ? (f.is_bound_to_us ? `${f.bound_master_id} (You)` : f.bound_master_id)
+      : '—';
+
+    let actions = '';
+    if (s === 'unbound') {
+      actions = '<button class="btn btn-primary" onclick="doConnect(\'' + f.id + '\')">Connect</button>';
+    } else if (s === 'bound_idle' && f.is_bound_to_us) {
+      actions = '<span class="btn-group">'
+        + '<button class="btn btn-primary" onclick="doConnect(\'' + f.id + '\')">Connect</button>'
+        + '<button class="btn btn-warning" onclick="doUnbind(\'' + f.id + '\')">Unbind</button>'
+        + '</span>';
+    } else if (s === 'bound_connected' && f.is_bound_to_us) {
+      actions = '<span class="btn-group">'
+        + '<button class="btn btn-danger" onclick="doDisconnect()">Disconnect</button>'
+        + '<button class="btn btn-warning" onclick="doUnbind(\'' + f.id + '\')">Unbind</button>'
+        + '</span>';
+    }
+
+    return '<tr class="follower-row' + (s === 'bound_connected' && f.is_bound_to_us ? ' clickable' : '') + '"'
+      + (s === 'bound_connected' && f.is_bound_to_us ? ' onclick="selectFollower(\'' + f.id + '\')"' : '')
+      + ' style="' + (s === 'bound_connected' && f.is_bound_to_us ? 'cursor:pointer' : '') + '">'
+      + '<td>' + (f.name || f.id) + '</td>'
+      + '<td><span class="status-dot ' + cls + '"></span>' + label + '</td>'
+      + '<td>' + boundLabel + '</td>'
+      + '<td>' + actions + '</td>'
+      + '</tr>';
+  }).join('');
+}
+
+function selectFollower(id) {
+  selectedFollower = followers.find(f => f.id === id);
+  if (!selectedFollower) return;
+  const panel = document.getElementById('detailPanel');
+  panel.classList.add('active');
+  document.getElementById('detailTitle').textContent = 'Follower: ' + (selectedFollower.name || selectedFollower.id);
+  document.getElementById('detailInfo').innerHTML = 'Host: ' + (selectedFollower.host || '—')
+    + '<br>Status: ' + (selectedFollower.status || '—');
+  document.getElementById('detailJoints').innerHTML = 'Awaiting telemetry data...';
+
+  document.getElementById('detailDisconnect').onclick = () => doDisconnect();
+  document.getElementById('detailUnbind').onclick = () => { doUnbind(selectedFollower.id); closeDetail(); };
+}
+
+function closeDetail() {
+  document.getElementById('detailPanel').classList.remove('active');
+  selectedFollower = null;
+}
+
+async function doConnect(id) {
+  try {
+    const res = await fetch('/api/followers/' + id + '/connect', { method: 'POST' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      showError(data.msg || 'Failed to connect (HTTP ' + res.status + ')');
+    }
+  } catch (err) {
+    showError('Connection failed: ' + err.message);
+  }
+}
+
+async function doDisconnect() {
+  const id = selectedFollower?.id || followers.find(f => f.status === 'bound_connected' && f.is_bound_to_us)?.id;
+  if (!id) return showError('No follower to disconnect');
+  try {
+    const res = await fetch('/api/followers/' + id + '/disconnect', { method: 'POST' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      showError(data.msg || 'Failed to disconnect (HTTP ' + res.status + ')');
+    }
+  } catch (err) {
+    showError('Disconnect failed: ' + err.message);
+  }
+  closeDetail();
+}
+
+async function doUnbind(id) {
+  if (!confirm('Unbind follower "' + (id) + '"? This removes the binding permanently.')) return;
+  try {
+    const res = await fetch('/api/followers/' + id + '/unbind', { method: 'POST' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      showError(data.msg || 'Failed to unbind (HTTP ' + res.status + ')');
+    }
+  } catch (err) {
+    showError('Unbind failed: ' + err.message);
+  }
+}
+
+function showError(msg) {
+  const banner = document.getElementById('errorBanner');
+  banner.textContent = msg;
+  banner.classList.add('active');
+  setTimeout(() => banner.classList.remove('active'), 5000);
+}
+
+connectWs();
+</script>
+</body>
+</html>

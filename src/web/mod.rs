@@ -8,6 +8,7 @@ pub mod response;
 pub mod routes;
 mod server;
 mod state;
+pub mod ws;
 
 pub use error::ApiError;
 pub use response::{ApiResponse, ApiResult};

@@ -8,5 +8,6 @@
 pub mod cmd;
 pub mod db;
 pub mod features;
+pub mod followers;
 pub mod logger;
 pub mod web;

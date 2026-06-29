@@ -1,3 +1,4 @@
+use crate::features::payload::JointStatePayload;
 use anyhow::{Context, Result};
 use feetech_servo_sdk::{FeetechBus, MotorBus};
 use log::{error, info, warn};
@@ -225,6 +226,19 @@ async fn run_active_phase(
         }
     };
 
+    // 过渡期: 同时声明新版 v2 发布者, 发布 JointStatePayload
+    let topic_v2 = format!("{}/v2", app_config.topic_name);
+    let publisher_v2 = match session.declare_publisher(topic_v2.clone()).await {
+        Ok(p) => p,
+        Err(e) => {
+            error!("Active Phase: 声明 v2 发布者失败: {:?}", e);
+            return false;
+        }
+    };
+
+    // TODO: master 配置尚未就绪, 暂用硬编码 master_id
+    let master_id = "master-test";
+
     info!("Zenoh 注册完成，进入物理臂高频推流循环...");
 
     let default_hz = 50;
@@ -305,6 +319,15 @@ async fn run_active_phase(
                     let _ = publisher.put(&buffer[..size]).await;
                 }
 
+                // 新版 v2: 发布 JointStatePayload (含 master_id, 向后兼容)
+                let payload_v2 = JointStatePayload::new(master_id, left_angles, right_angles);
+                match payload_v2.to_bytes() {
+                    Ok(bytes) => {
+                        let _ = publisher_v2.put(bytes).await;
+                    }
+                    Err(e) => warn!("JointStatePayload 序列化失败: {:?}", e),
+                }
+
                 count += 1;
                 if count.is_multiple_of(hz * 10) {
                     info!("Zenoh Bridge: 运行正常，已推流 {} 帧", count);
@@ -348,6 +371,7 @@ async fn run_active_phase(
 
     info!("Active Phase: 拆除 Zenoh Publisher 并安全断开 Session...");
     drop(publisher);
+    drop(publisher_v2);
     let _ = session.close().await;
 
     return_shutdown

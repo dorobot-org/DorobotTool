@@ -1,0 +1,4 @@
+zenoh>=1.0.0
+lerobot
+numpy
+toml

@@ -131,6 +131,11 @@ pub async fn run_application(no_web: bool, db_path: &str) -> Result<()> {
     let usb_handle = UsbMonitorHandle::new();
     usb_handle.start()?;
 
+    // Create the FollowerManager (shared with web + websocket)
+    // TODO: master id/name will come from [master] config once available.
+    let follower_manager =
+        crate::followers::FollowerManager::new("master-test".to_string(), "Master Arm".to_string());
+
     // Initialize Zenoh integration task boundaries
     let (shutdown_tx, shutdown_rx) = tokio::sync::mpsc::channel(1);
 
@@ -160,7 +165,7 @@ pub async fn run_application(no_web: bool, db_path: &str) -> Result<()> {
         res = async {
             if !no_web {
                 info!("Starting web server...");
-                web::run_server(usb_handle, db_pool).await
+                web::run_server(usb_handle, db_pool, follower_manager).await
             } else {
                 info!("Running without web server. Press Ctrl+C to exit.");
                 std::future::pending::<()>().await;
